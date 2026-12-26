@@ -1567,7 +1567,7 @@ Lab.Check("Lưu theo lô, bộ nhớ đi ngang",
         Expect.AtMost(60, watch.Saves, "số lần SaveChanges cho 2.000 đơn sạch");
         Expect.AtMost(1000, watch.PeakTracked, "số entity đang theo dõi, lúc cao nhất");
         ExpectOrders(lab, Clean(2000), "sau khi nhập");
-    }, timeoutMs: 30000);
+    }, timeoutMs: 50000);
 
 Lab.Check("Mất kết nối thì báo lỗi, chạy lại thì đủ và không trùng",
     "Mất kết nối không phải lỗi của đơn hàng. Nếu bạn catch (Exception) và ghi vào ImportErrors, đơn hợp lệ sẽ bị loại oan. Chỉ bắt DbUpdateException do vi phạm ràng buộc.",

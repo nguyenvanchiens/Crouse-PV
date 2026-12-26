@@ -1242,7 +1242,7 @@ Lab.Check("Hủy giữa chừng thì dừng",
     {
         using var lab = Report(40);
         using var cts = new CancellationTokenSource();
-        var factory = new LabFactory(lab) { OnCreated = total => { if (total == 3) cts.Cancel(); } };
+        var factory = new LabFactory(lab) { OnCreated = total => { if (total >= 3) cts.Cancel(); } };
         await Expect.ThrowsAsync<OperationCanceledException>(
             () => new AuditReport(factory, new BranchAuditor()).BuildAsync(Enumerable.Range(1, 40).ToList(), cts.Token), "báo cáo bị hủy");
         Expect.AtMost(10, factory.Open.Total, "số context đã tạo trên tổng 40 chi nhánh");

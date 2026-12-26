@@ -14,7 +14,7 @@ export const expect = {
   },
   equal(want, got, what) { if (JSON.stringify(want) !== JSON.stringify(got)) throw new CheckError(`${what}: cần ${show(want)}, nhận được ${show(got)}.`); },
   ok(cond, message) { if (!cond) throw new CheckError(message); },
-  async until(fn, ms, message) { const end = Date.now() + ms; for (;;) { if (await fn()) return; if (Date.now() > end) throw new CheckError(message); await sleep(200); } },
+  async until(fn, ms, message) { const end = Date.now() + ms; for (;;) { if (await fn()) return; if (Date.now() > end) throw new CheckError(typeof message === "function" ? message() : message); await sleep(200); } },
 };
 
 function client(port) {
