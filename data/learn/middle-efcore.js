@@ -872,7 +872,7 @@ public class CrmDb(DbContextOptions<CrmDb> options) : DbContext(options)
     }
 }
 `,
-          tests: cs`static IEnumerable<CustomerRow> File(int n) { for (var i = 1; i <= n; i++) yield return new($"khach{i % 1000}@x.vn", "Khách " + i); }
+          tests: cs`static IEnumerable<CustomerRow> CsvOf(int n) { for (var i = 1; i <= n; i++) yield return new($"khach{i % 1000}@x.vn", "Khách " + i); }
 
 static LabDb<CrmDb> NewLab(Watch watch) => LabDb<CrmDb>.Memory(o => new WatchedDb(o, watch));
 
@@ -888,7 +888,7 @@ Lab.Check("Nhập đủ, kể cả lô cuối không tròn",
     async () =>
     {
         using var lab = NewLab(new Watch());
-        Expect.Equal(1234, await new CustomerImporter(lab.New).RunAsync("a.csv", File(1234)), "số dòng trả về");
+        Expect.Equal(1234, await new CustomerImporter(lab.New).RunAsync("a.csv", CsvOf(1234)), "số dòng trả về");
         ExpectExact(lab, 1234, "sau khi nhập");
     });
 
@@ -898,7 +898,7 @@ Lab.Check("Không bao giờ theo dõi quá 600 entity",
     {
         var watch = new Watch();
         using var lab = NewLab(watch);
-        await new CustomerImporter(lab.New).RunAsync("a.csv", File(4000));
+        await new CustomerImporter(lab.New).RunAsync("a.csv", CsvOf(4000));
         Expect.AtMost(600, watch.PeakTracked, "số entity đang theo dõi, lúc cao nhất");
     });
 
@@ -911,7 +911,7 @@ Lab.Check("Lưu theo lô, đọc tới đâu lưu tới đó",
         var read = 0;
         var readAtFirstSave = 0;
         watch.OnSave = () => { if (readAtFirstSave == 0) readAtFirstSave = read; };
-        IEnumerable<CustomerRow> Source() { foreach (var r in File(4000)) { read++; yield return r; } }
+        IEnumerable<CustomerRow> Source() { foreach (var r in CsvOf(4000)) { read++; yield return r; } }
         await new CustomerImporter(lab.New).RunAsync("a.csv", Source());
         Expect.AtMost(20, watch.Saves, "số lần SaveChanges cho 4.000 dòng");
         Expect.AtMost(1000, readAtFirstSave, "số dòng đã đọc khi lưu lần đầu");
@@ -928,10 +928,10 @@ Lab.Check("Chết ngay trước hoặc ngay sau bất kỳ lần lưu nào, ch�
                 var watch = new Watch { DieAtSave = at, DieAfterSaving = after };
                 using var lab = NewLab(watch);
                 var died = false;
-                try { await new CustomerImporter(lab.New).RunAsync("a.csv", File(n)); }
+                try { await new CustomerImporter(lab.New).RunAsync("a.csv", CsvOf(n)); }
                 catch (IOException) { died = true; }
                 watch.DieAtSave = 0;
-                await new CustomerImporter(lab.New).RunAsync("a.csv", File(n));
+                await new CustomerImporter(lab.New).RunAsync("a.csv", CsvOf(n));
                 ExpectExact(lab, n, $"chết {(after ? "sau" : "trước")} lần lưu thứ {at}{(died ? "" : " (không tới)")} rồi chạy lại");
             }
     }, timeoutMs: 40000);
@@ -942,9 +942,9 @@ Lab.Check("Số trả về là của lần chạy này, và mỗi file có tiế
     {
         using var lab = NewLab(new Watch());
         var importer = new CustomerImporter(lab.New);
-        Expect.Equal(700, await importer.RunAsync("a.csv", File(700)), "lần đầu của a.csv");
-        Expect.Equal(0, await importer.RunAsync("a.csv", File(700)), "chạy lại a.csv");
-        Expect.Equal(300, await importer.RunAsync("b.csv", File(300)), "lần đầu của b.csv");
+        Expect.Equal(700, await importer.RunAsync("a.csv", CsvOf(700)), "lần đầu của a.csv");
+        Expect.Equal(0, await importer.RunAsync("a.csv", CsvOf(700)), "chạy lại a.csv");
+        Expect.Equal(300, await importer.RunAsync("b.csv", CsvOf(300)), "lần đầu của b.csv");
         Expect.Equal(1000, lab.Read(d => d.Customers.Count()), "tổng số khách");
     });
 
