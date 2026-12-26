@@ -599,12 +599,17 @@ public class ResponseGuard(RequestDelegate next, ILogger<ResponseGuard> log)
       ],
       recall: [
         {
-          q: "Endpoint ghi vài byte vào body rồi mới đặt cookie. Chạy ở máy dev có lúc được. Vì sao lúc được lúc không?",
+          q: "Gọi endpoint này thì client nhận được gì?",
+          code: cs`app.MapGet("/r/{id}", async (int id, HttpContext c) =>
+{
+    await c.Response.WriteAsync("Không thấy " + id);
+    c.Response.StatusCode = 404;
+});`,
           options: [
-            { t: "Header chỉ bị khóa khi dữ liệu thật sự được đẩy đi, tùy việc ghi có flush hay chưa", ok: true, why: "Ghi trực tiếp vào bộ đệm mà chưa flush thì response có thể chưa bắt đầu. Dữ liệu nhiều hơn hoặc có `FlushAsync` là header đi ngay. Đừng dựa vào điều đó, hãy đặt header trước khi ghi." },
-            { t: "Cookie được gửi sau body nên thứ tự không quan trọng, lỗi do trình duyệt", why: "Cookie đi bằng header `Set-Cookie`, mà header luôn đi trước body." },
-            { t: "Môi trường Development cho phép sửa header sau khi gửi", why: "HTTP không cho phép, ở môi trường nào cũng vậy." },
-            { t: "HTTP/2 cho sửa header bất cứ lúc nào, HTTP/1.1 thì không", why: "HTTP/2 cũng gửi header trước. Nó có trailer ở cuối, nhưng trình duyệt không đọc cookie từ đó." },
+            { t: "Status 200, rồi kết nối bị cắt vì server ném exception", ok: true, why: "`WriteAsync` đã gửi header với status 200. Dòng sau ném `InvalidOperationException`, response không kết thúc hợp lệ. Đặt status trước khi ghi body." },
+            { t: "Status 404 kèm dòng chữ, vì status được gửi lúc endpoint kết thúc", why: "Status là dòng đầu tiên của response. Nó đi cùng header, trước byte body đầu tiên." },
+            { t: "Status 200 kèm dòng chữ, dòng gán 404 bị bỏ qua trong im lặng", why: "ASP.NET Core không bỏ qua. Nó ném exception, và bạn sẽ thấy lỗi trong log của server." },
+            { t: "Status 500 dạng ProblemDetails do exception handler viết lại", why: "Exception handler cũng không sửa được response đã bắt đầu. Nó chỉ ghi log rồi ném lại." },
           ],
         },
         {

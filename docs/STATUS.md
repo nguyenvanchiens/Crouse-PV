@@ -23,7 +23,8 @@
 
 ## Ghi chú bàn giao từng phần
 
-- `lead-cloud`, `lead-leadership`: chưa có file.
+- `lead-cloud`, `lead-leadership`, `senior-distributed`, `senior-security`: chưa có file lúc ghi chú này được viết.
+- `fresher-async` (`f-lock-await`, `p-fresher-async`) và `fresher-aspnet` (4 bài C#): cần chạy lại `verify-labs`.
 - `lead-security`: viết đủ, 3 bài C# chưa chạy `verify-labs`.
 - `senior-cloud`, `lead-architecture`, `lead-observability`: lab đã đạt, chưa đọc lại với vai người học.
 - Hỏi đáp (`qa-rapid`, `qa-real`): đủ 97 câu, một số câu về SQL Server, Kafka, Redis, Kubernetes chưa chạy thử.
