@@ -35,3 +35,5 @@
 - `middle-performance`: đạt `verify-labs`, mới một lượt sạch.
 - Cần sửa dữ liệu gốc `m-regex-redos`: "40 ký tự mất hàng chục giây" là sai, đo được 26 ký tự đã mất khoảng 13 giây.
 - `middle-api`: 5 bài C# đạt qua 4 lượt. `middle-devops`: `m-shutdown` đạt 1 lượt; Dockerfile, manifest và script T-SQL chưa chạy thật, rule chấm chưa thử với nhiều cách viết đúng khác.
+- `fresher-sql`, `junior-aspnet`, `junior-efcore`: mọi lab đạt `verify-labs` theo từng bài; chưa đọc lại với vai người học.
+- Cần xem lại dữ liệu gốc: `j-middleware-order` (preflight chỉ bị chặn khi endpoint có `RequireCors`/`[EnableCors]` hoặc có `FallbackPolicy`), `j-httpclient` (từ .NET 9, typed client trong Singleton không còn kẹt DNS nếu dùng handler mặc định), `j-whenall-exceptions` (thứ tự lỗi khác nhau giữa `Task` và `Task<T>`).
