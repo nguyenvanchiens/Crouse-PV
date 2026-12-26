@@ -1,39 +1,32 @@
 # Trạng thái ngày 2026-12-26
 
-## Đã xong và đã kiểm tra
+## Đủ nội dung
 
-- Audit bản cũ (`docs/AUDIT.md`), sửa các chỗ sai và lỗi thời trong dữ liệu gốc.
-- Bộ chấm: 18/18 test trong `test/graders.test.js` đạt.
-- Module `fresher-csharp`: 6 lab, đề trượt và lời giải đạt.
-- Giao diện mới: đã chạy thử trên trình duyệt trang chủ, lộ trình, module, và trọn một bài học (trượt, sửa, đạt, lên lịch ôn).
+25 module, 100 bài, 25 mini project, 97 câu hỏi đáp, bài đầu vào, 5 bài kiểm tra cuối chặng và project tổng hợp. Không còn module thiếu.
 
-## Đã viết, chưa kiểm tra hết
+## Đã kiểm tra bằng máy
 
-- Các module khác trong `data/learn/`: soạn song song, chưa được duyệt lại nội dung và chưa chạy lại toàn bộ lab.
-- Project tổng hợp: bản mẫu biên dịch được, chưa chạy bộ nghiệm thu với bản mẫu.
-- `test/content.test.js` và `test/server.test.js`: chưa chạy lần nào.
-- Các trang ôn tập, đầu vào, kiểm tra chặng, hỏi đáp, phỏng vấn, tiến độ: chưa chạy thử trên trình duyệt.
+| Kiểm gì | Lệnh | Kết quả |
+|---|---|---|
+| Cấu trúc nội dung, độ dài đáp án, từ sáo, bài dạy và bài kiểm tra cho từng tiêu chí master | `node scripts/check-content.mjs`, `test/content.test.js` | Đạt |
+| Bộ chấm và server, kể cả chặn truy cập từ xa | `test/graders.test.js`, `test/server.test.js` | Đạt |
+| Bài C# và SQL: đề phải trượt, lời giải phải đạt | `node scripts/verify-labs.mjs` | Đạt, chạy theo từng module |
+| Project tổng hợp: service mẫu đạt mọi tiêu chí, kể cả sau khi bị tắt đột ngột | `node scripts/verify-capstone.mjs reference crash` | Đạt |
+| Project tổng hợp: 10 bản cố ý sai bị bắt đúng tiêu chí | `node scripts/verify-capstone.mjs <tên bản>` | Đạt |
+| Mọi trang ở 1360 và 390 px, theme sáng và tối: lỗi console, tràn ngang, tương phản | Trình duyệt | Không có lỗi |
+| Làm bài thật trên giao diện: SQL, từng bước, chọn dòng lỗi, cấu hình, bài viết, C#; ôn tập, đầu vào, thi, hỏi đáp, phỏng vấn, sao lưu | Trình duyệt | Đạt |
 
-## Việc tiếp theo
+Máy thiếu RAM thì bài C# có thể chạy quá giờ. Chạy lại riêng bài đó trước khi kết luận là lỗi.
 
-1. `node scripts/check-content.mjs` để biết module nào còn thiếu hoặc lỗi, rồi soạn nốt theo `docs/AUTHORING.md`.
-2. `node scripts/verify-labs.mjs <module>` cho từng module.
-3. Chạy `reference/capstone` ở cổng 5080, bấm kiểm tra trong app, sửa tới khi đạt hết.
-4. `npm test`, rồi đi thử mọi trang trên desktop và mobile.
+## Chưa kiểm được
 
-## Ghi chú bàn giao từng phần
+- Dockerfile, manifest Kubernetes, Bicep, script T-SQL, cấu hình Prometheus và OpenTelemetry: đối chiếu với tài liệu, chưa chạy trên hạ tầng thật.
+- Bài dạng cấu hình chấm bằng luật trên văn bản. Một cách viết đúng nhưng lạ có thể bị báo trượt.
+- Bài viết (ADR, postmortem, kế hoạch): app chỉ kiểm cấu trúc, phần chất lượng là người học tự chấm theo rubric.
+- Các phần dùng AI (chấm câu trả lời, phỏng vấn) chưa thử với khóa API thật.
+- Chưa có người học thật đi hết khóa. Thời lượng ghi ở mỗi bài là ước lượng của người soạn.
 
-- `lead-cloud`, `lead-leadership`, `senior-distributed`, `senior-security`: chưa có file lúc ghi chú này được viết.
-- `fresher-async` (`f-lock-await`, `p-fresher-async`) và `fresher-aspnet` (4 bài C#): cần chạy lại `verify-labs`.
-- `lead-security`: viết đủ, 3 bài C# chưa chạy `verify-labs`.
-- `senior-cloud`, `lead-architecture`, `lead-observability`: lab đã đạt, chưa đọc lại với vai người học.
-- Hỏi đáp (`qa-rapid`, `qa-real`): đủ 97 câu, một số câu về SQL Server, Kafka, Redis, Kubernetes chưa chạy thử.
-- Cần sửa trong `data/real.js`: `real-release-dll` (strong name đòi đúng version chỉ đúng với .NET Framework) và `real-version-conflict` (bản thấp hơn trên .NET 9 ra `FileNotFoundException`).
-- `public/app.js` là bản cũ, không còn trang nào dùng.
-- `middle-efcore`: 5 bài đạt `verify-labs`, mới một lượt sạch.
-- `middle-concurrency`, `junior-testing`: viết đủ nhưng chưa chạy `verify-labs`.
-- `middle-performance`: đạt `verify-labs`, mới một lượt sạch.
-- Cần sửa dữ liệu gốc `m-regex-redos`: "40 ký tự mất hàng chục giây" là sai, đo được 26 ký tự đã mất khoảng 13 giây.
-- `middle-api`: 5 bài C# đạt qua 4 lượt. `middle-devops`: `m-shutdown` đạt 1 lượt; Dockerfile, manifest và script T-SQL chưa chạy thật, rule chấm chưa thử với nhiều cách viết đúng khác.
-- `fresher-sql`, `junior-aspnet`, `junior-efcore`: mọi lab đạt `verify-labs` theo từng bài; chưa đọc lại với vai người học.
-- Cần xem lại dữ liệu gốc: `j-middleware-order` (preflight chỉ bị chặn khi endpoint có `RequireCors`/`[EnableCors]` hoặc có `FallbackPolicy`), `j-httpclient` (từ .NET 9, typed client trong Singleton không còn kẹt DNS nếu dùng handler mặc định), `j-whenall-exceptions` (thứ tự lỗi khác nhau giữa `Task` và `Task<T>`).
+## Ghi chú
+
+- Số liệu trong tình huống là số dựng, có ghi rõ trong bài. Dữ kiện về phiên bản và hạn hỗ trợ đúng tới tháng 12/2026.
+- Muốn thêm hoặc sửa bài: đọc `docs/AUTHORING.md`.

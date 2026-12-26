@@ -237,6 +237,7 @@ export async function placement() {
       const bad = r.filter((x) => !x.ok);
       fill(live, h("h1", {}, `Bắt đầu từ chặng ${stop.l.name}`), h("p", { class: "lead" }, "Đây là chặng đầu tiên bạn trả lời đúng dưới hai phần ba. Vài câu trắc nghiệm chỉ ước lượng được điểm bắt đầu, bạn đổi chặng lúc nào cũng được."),
         h("table", {}, h("thead", {}, h("tr", {}, h("th", {}, "Chặng"), h("th", {}, "Đúng"))), h("tbody", {}, by.map((b) => h("tr", {}, h("td", {}, b.l.name), h("td", {}, `${b.ok}/${b.n}`))))),
+        h("p", {}, "Bài đầu tiên của bạn: ", h("b", {}, store.nextStep().title)),
         h("div", { class: "row" }, link(store.nextStep().href, store.nextStep().go), link("#/path", "Xem lộ trình", "line")),
         bad.length > 0 && h("section", {}, h("h2", {}, "Các câu chưa đúng"), bad.map((x) => wrongItem(x))));
       scrollTo(0, 0);

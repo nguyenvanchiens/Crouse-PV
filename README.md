@@ -27,12 +27,13 @@ Bài C# chạy code thật trên máy đang bật server, không có sandbox. V�
 | `public/` | Giao diện, không cần bước build |
 | `reference/capstone/` | Lời giải tham khảo của project tổng hợp |
 | `docs/AUDIT.md`, `docs/AUTHORING.md` | Đánh giá bản cũ và hướng dẫn soạn bài |
-| `docs/STATUS.md` | Việc đã xong và việc còn lại |
+| `docs/STATUS.md` | Đã kiểm gì, chưa kiểm gì |
 
 ## Kiểm tra
 
     npm test                                   # bộ chấm, nội dung, server
     node scripts/check-content.mjs             # cấu trúc nội dung
     node scripts/verify-labs.mjs <module>      # đề bài phải trượt, lời giải phải đạt
+    node scripts/verify-capstone.mjs           # service mẫu phải đạt, các bản cố ý sai phải bị bắt
 
 Tiến độ nằm trong localStorage của trình duyệt. Trang Tiến độ có nút tải và nạp bản sao lưu.
