@@ -98,7 +98,7 @@ Hàng đợi trong bộ nhớ luôn mất dữ liệu khi tiến trình dừng. 
     topic: "performance",
     title: "Một ô đăng ký làm CPU toàn cụm lên 100%",
     scenario:
-      "Ai đó gửi liên tục các email dài khoảng 40 ký tự kiểu 'aaaa…aaa!' vào form đăng ký. Mỗi request chiếm trọn một core hàng chục giây, cả cụm 6 pod CPU 100%.",
+      "Ai đó gửi liên tục các email dài khoảng 40 ký tự kiểu 'aaaa…aaa!' vào form đăng ký. Mỗi request chiếm trọn một core và không chịu kết thúc, cả cụm 6 pod CPU 100%.",
     code: `static bool IsValidEmail(string s) =>
     Regex.IsMatch(s, @"^([a-zA-Z0-9]+\\.?)+@[a-z]+\\.[a-z]+$");`,
     question:
