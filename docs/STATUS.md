@@ -10,9 +10,9 @@
 |---|---|---|
 | Cấu trúc nội dung, độ dài đáp án, từ sáo, bài dạy và bài kiểm tra cho từng tiêu chí master | `node scripts/check-content.mjs`, `test/content.test.js` | Đạt |
 | Bộ chấm và server, kể cả chặn truy cập từ xa | `test/graders.test.js`, `test/server.test.js` | Đạt |
-| Bài C# và SQL: đề phải trượt, lời giải phải đạt | `node scripts/verify-labs.mjs` | Đạt, chạy theo từng module |
+| Bài C# và SQL: đề phải trượt, lời giải phải đạt | `node scripts/verify-labs.mjs` | SQL đạt hết. C# đã đạt theo từng module, đang chạy lại toàn bộ lượt cuối |
 | Project tổng hợp: service mẫu đạt mọi tiêu chí, kể cả sau khi bị tắt đột ngột | `node scripts/verify-capstone.mjs reference crash` | Đạt |
-| Project tổng hợp: 10 bản cố ý sai bị bắt đúng tiêu chí | `node scripts/verify-capstone.mjs <tên bản>` | Đạt |
+| Project tổng hợp: 10 bản cố ý sai bị bắt đúng tiêu chí | `node scripts/verify-capstone.mjs <tên bản>` | 9 bản bị bắt đúng. Bản `gui-mot-lan` từng lọt bước tắt đột ngột, đã sửa bước đó và đang kiểm lại |
 | Mọi trang ở 1360 và 390 px, theme sáng và tối: lỗi console, tràn ngang, tương phản | Trình duyệt | Không có lỗi |
 | Làm bài thật trên giao diện: SQL, từng bước, chọn dòng lỗi, cấu hình, bài viết, C#; ôn tập, đầu vào, thi, hỏi đáp, phỏng vấn, sao lưu | Trình duyệt | Đạt |
 
