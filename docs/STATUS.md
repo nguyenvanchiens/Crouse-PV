@@ -34,3 +34,4 @@
 - `middle-concurrency`, `junior-testing`: viết đủ nhưng chưa chạy `verify-labs`.
 - `middle-performance`: đạt một lượt, sau đó có sửa chữ.
 - Cần sửa dữ liệu gốc `m-regex-redos`: "40 ký tự mất hàng chục giây" là sai, đo được 26 ký tự đã mất khoảng 13 giây.
+- `middle-api`: 5 bài C# đạt qua 4 lượt. `middle-devops`: `m-shutdown` đạt 1 lượt; Dockerfile, manifest và script T-SQL chưa chạy thật, rule chấm chưa thử với nhiều cách viết đúng khác.

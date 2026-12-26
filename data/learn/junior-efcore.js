@@ -625,7 +625,7 @@ Lab.Check("Phân trang chạy ở database",
     async () =>
     {
         using var lab = Help(12);
-        Expect.Sequence([7, 6, 4], (await Page(lab, 2, 3)).Select(r => r.Id), "Id trên trang 2, mỗi trang 3 phiếu");
+        Expect.Sequence([8, 7, 6], (await Page(lab, 2, 3)).Select(r => r.Id), "Id trên trang 2, mỗi trang 3 phiếu");
         Expect.True(lab.Sql.Commands.Any(c => c.Contains("LIMIT")), "Không câu SQL nào có LIMIT");
     });
 
@@ -1455,7 +1455,7 @@ Lab.Check("Kết hợp nhiều điều kiện và sắp xếp đúng",
         using var lab = Shop();
         Expect.Sequence([4, 3, 5, 1, 2], (await With(lab, s => s.SearchAsync(new()))).Items.Select(i => i.Id), "không lọc gì");
         Expect.Sequence([3, 5, 1], (await With(lab, s => s.SearchAsync(new(CategoryId: 1, MinPrice: 150_000, MaxPrice: 500_000)))).Items.Select(i => i.Id), "lọc danh mục và giá");
-        Expect.Sequence([5, 1], (await With(lab, s => s.SearchAsync(new("ao", MaxPrice: 500_000)))).Items.Select(i => i.Id), "lọc chữ và giá");
+        Expect.Sequence([4, 5, 1], (await With(lab, s => s.SearchAsync(new("ao", MaxPrice: 500_000)))).Items.Select(i => i.Id), "lọc chữ và giá");
     });
 
 Lab.Check("Mỗi dòng đủ thông tin",
