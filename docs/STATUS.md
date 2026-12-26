@@ -30,8 +30,8 @@
 - Hỏi đáp (`qa-rapid`, `qa-real`): đủ 97 câu, một số câu về SQL Server, Kafka, Redis, Kubernetes chưa chạy thử.
 - Cần sửa trong `data/real.js`: `real-release-dll` (strong name đòi đúng version chỉ đúng với .NET Framework) và `real-version-conflict` (bản thấp hơn trên .NET 9 ra `FileNotFoundException`).
 - `public/app.js` là bản cũ, không còn trang nào dùng.
-- `middle-efcore`: 4/5 bài đạt `verify-labs`; `m-bulk-import` đã sửa lỗi trùng tên `File`, cần chạy lại để xác nhận.
+- `middle-efcore`: 5 bài đạt `verify-labs`, mới một lượt sạch.
 - `middle-concurrency`, `junior-testing`: viết đủ nhưng chưa chạy `verify-labs`.
-- `middle-performance`: đạt một lượt, sau đó có sửa chữ.
+- `middle-performance`: đạt `verify-labs`, mới một lượt sạch.
 - Cần sửa dữ liệu gốc `m-regex-redos`: "40 ký tự mất hàng chục giây" là sai, đo được 26 ký tự đã mất khoảng 13 giây.
 - `middle-api`: 5 bài C# đạt qua 4 lượt. `middle-devops`: `m-shutdown` đạt 1 lượt; Dockerfile, manifest và script T-SQL chưa chạy thật, rule chấm chưa thử với nhiều cách viết đúng khác.
