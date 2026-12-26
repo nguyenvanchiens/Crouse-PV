@@ -1,0 +1,14 @@
+node_modules/
+.env
+.env.*
+!.env.example
+.labs/
+.backup/
+.playwright-mcp/
+.claude/
+bin/
+obj/
+*.db
+*.db-shm
+*.db-wal
+*.log

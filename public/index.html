@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="color-scheme" content="light dark" />
+  <meta name="description" content="Khóa học .NET thực hành từ Fresher tới Tech Lead, mỗi bài chỉ hoàn thành khi vượt qua bài kiểm tra." />
+  <title>NetForge</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231d1b3a'/%3E%3Cg stroke-width='4' stroke-linecap='round'%3E%3Cpath d='M9 9v14' stroke='%235fd39a'/%3E%3Cpath d='M16 9v14' stroke='%235fd39a'/%3E%3Cpath d='M23 9v14' stroke='%23ff8c90'/%3E%3C/g%3E%3C/svg%3E" />
+  <link rel="preload" href="fonts/BeVietnamPro-400-vietnamese.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="stylesheet" href="fonts.css" />
+  <link rel="stylesheet" href="styles.css" />
+  <script src="js/theme.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main" id="skip">Tới nội dung chính</a>
+  <header class="top">
+    <a class="brand" href="#/"><span class="brand__mark" aria-hidden="true"><i></i><i></i><i></i></span>NetForge</a>
+    <nav class="nav" aria-label="Chính">
+      <a href="#/" data-nav="today" data-icon="today"><span>Hôm nay</span></a>
+      <a href="#/path" data-nav="path" data-icon="path"><span>Lộ trình</span></a>
+      <a href="#/review" data-nav="review" data-icon="repeat"><span>Ôn tập</span><b class="due"></b></a>
+      <a href="#/interview" data-nav="interview" data-icon="talk"><span>Phỏng vấn</span></a>
+      <a href="#/progress" data-nav="progress" data-icon="chart"><span>Tiến độ</span></a>
+    </nav>
+    <button class="ibtn" id="theme" type="button" aria-label="Đổi giao diện sáng hoặc tối" data-icon="theme"></button>
+  </header>
+  <main id="main" tabindex="-1"></main>
+  <div class="sr" id="live" role="status" aria-live="polite"></div>
+  <noscript><p style="padding:2rem">NetForge cần JavaScript để chạy bài tập và lưu tiến độ.</p></noscript>
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

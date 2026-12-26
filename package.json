@@ -1,0 +1,20 @@
+{
+  "name": "netforge-interview",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Khóa học .NET thực hành từ Fresher tới Tech Lead: chỉ hoàn thành bài khi vượt qua kiểm tra",
+  "type": "module",
+  "scripts": {
+    "start": "node --env-file-if-exists=.env server.js",
+    "dev": "node --watch --env-file-if-exists=.env server.js",
+    "test": "node --test \"test/*.test.js\"",
+    "test:labs": "node scripts/verify-labs.mjs"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^0.131.0",
+    "express": "^5.1.0"
+  }
+}
