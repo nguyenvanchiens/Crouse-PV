@@ -20,3 +20,12 @@
 2. `node scripts/verify-labs.mjs <module>` cho từng module.
 3. Chạy `reference/capstone` ở cổng 5080, bấm kiểm tra trong app, sửa tới khi đạt hết.
 4. `npm test`, rồi đi thử mọi trang trên desktop và mobile.
+
+## Ghi chú bàn giao từng phần
+
+- `lead-cloud`, `lead-leadership`: chưa có file.
+- `lead-security`: viết đủ, 3 bài C# chưa chạy `verify-labs`.
+- `senior-cloud`, `lead-architecture`, `lead-observability`: lab đã đạt, chưa đọc lại với vai người học.
+- Hỏi đáp (`qa-rapid`, `qa-real`): đủ 97 câu, một số câu về SQL Server, Kafka, Redis, Kubernetes chưa chạy thử.
+- Cần sửa trong `data/real.js`: `real-release-dll` (strong name đòi đúng version chỉ đúng với .NET Framework) và `real-version-conflict` (bản thấp hơn trên .NET 9 ra `FileNotFoundException`).
+- `public/app.js` là bản cũ, không còn trang nào dùng.

@@ -220,7 +220,7 @@ LIMIT 3;
           q: "Danh sách sắp `CreatedAt DESC, Id DESC`. Điều kiện trang kế nào đúng?",
           options: [
             { t: "`CreatedAt < c || (CreatedAt == c && Id < id)`", ok: true, why: "Đứng sau trong thứ tự giảm dần là cũ hơn, hoặc cùng thời điểm mà Id nhỏ hơn." },
-            { t: "`CreatedAt < c && Id < id`", why: "Bỏ mất dòng cũ hơn nhưng có Id lớn, ví dụ dữ liệu nhập bù." },
+            { t: "`CreatedAt < c && Id < id`, sắp theo cả hai cột", why: "Bỏ mất dòng cũ hơn nhưng có Id lớn, ví dụ dữ liệu nhập bù." },
             { t: "`CreatedAt <= c && Id != id`", why: "Các dòng cùng thời điểm đã hiện ở trang trước sẽ hiện lại, trừ đúng một dòng." },
             { t: "`CreatedAt < c || Id < id`", why: "Dòng mới hơn mà có Id nhỏ hơn cũng lọt vào, nên trang kế chứa dữ liệu của trang trước." },
           ],
@@ -357,7 +357,7 @@ Plan của EF Core 8 khi danh sách có 480 mã:
               kind: "one",
               q: "Lên EF Core 8, CPU biên dịch hết nhưng p95 nhảy lên 410 ms. Nguyên nhân?",
               options: [
-                { t: "Optimizer không biết độ dài JSON, chọn plan cho danh sách ngắn", ok: true, why: "Ước lượng 50 dòng cho mọi độ dài. Với 480 mã, nested loop kèm 9.120 lần key lookup là quá chậm." },
+                { t: "Optimizer không biết độ dài JSON nên đoán là ngắn", ok: true, why: "Ước lượng 50 dòng cho mọi độ dài. Với 480 mã, nested loop kèm 9.120 lần key lookup là quá chậm." },
                 { t: "OPENJSON tốn CPU để phân tích chuỗi JSON dài", why: "Phân tích vài KB JSON tốn chưa tới một mili giây. Plan cho thấy thời gian nằm ở key lookup." },
                 { t: "Chuỗi JSON làm mất index trên cột mã tuyến", why: "Vẫn là nested loop với tra index cho từng mã. Vấn đề là số lần lặp, không phải mất index." },
                 { t: "Chỉ còn một plan nên các request phải chờ nhau", why: "Nhiều request dùng chung một plan cùng lúc được, không có hàng đợi." },
@@ -391,10 +391,10 @@ Plan của EF Core 8 khi danh sách có 480 mã:
               kind: "many",
               q: "Sau khi lên EF Core 10, bằng chứng nào đủ để nói việc nâng cấp ổn? Chọn mọi ý đúng.",
               options: [
-                { t: "Query Store: số văn bản của query này đứng ở khoảng vài chục", ok: true, why: "Cho biết plan cache không phình lại." },
-                { t: "p95 của query so theo từng nhóm độ dài danh sách", ok: true, why: "p95 gộp có thể giấu nhóm danh sách dài. Lỗi ở EF Core 8 chỉ lộ ở nhóm này." },
+                { t: "Số văn bản của query này trong Query Store", ok: true, why: "Cho biết plan cache không phình lại." },
+                { t: "p95 theo từng nhóm độ dài danh sách", ok: true, why: "p95 gộp có thể giấu nhóm danh sách dài. Lỗi ở EF Core 8 chỉ lộ ở nhóm này." },
                 { t: "CPU biên dịch của database trước và sau", ok: true, why: "Đây là chi phí DBA báo lúc đầu, nên phải đo lại chính nó." },
-                { t: "Toàn bộ unit test xanh trên SQLite", why: "Test chức năng không thấy được plan, và SQLite có optimizer khác hẳn SQL Server." },
+                { t: "Toàn bộ unit test xanh khi chạy trên SQLite", why: "Test chức năng không thấy được plan, và SQLite có optimizer khác hẳn SQL Server." },
                 { t: "p50 không đổi so với trước", why: "p50 đứng ở 7 ms cả khi p95 lên 410 ms. Nó không phát hiện được lỗi loại này." },
               ],
             },
@@ -709,7 +709,7 @@ await mailer.SendAsync(orderId, ct);   // chỉ tới đây khi đã commit`,
               kind: "one",
               q: "Vì sao câu SELECT phải đụng tới `PK_Invoices`?",
               options: [
-                { t: "Index Status không có `Number` và `Total` nên phải quay lại bảng", ok: true, why: "Đó là key lookup. Chính lần quay lại này tạo ra khóa thứ hai và khép kín vòng chờ." },
+                { t: "Index Status thiếu `Number` và `Total` mà câu này cần", ok: true, why: "Đó là key lookup. Chính lần quay lại này tạo ra khóa thứ hai và khép kín vòng chờ." },
                 { t: "SELECT nào cũng khóa clustered index trước khi đọc", why: "Câu đọc mà index phụ đã đủ cột thì không cần chạm tới clustered index." },
                 { t: "Vì mức read committed bắt đọc hai lần để kiểm tra", why: "Read committed không đọc lại. Đọc lần hai ở đây là để lấy cột còn thiếu." },
                 { t: "Vì tham số `@status` làm optimizer chọn quét cả bảng", why: "P71 đang giữ khóa trên `IX_Invoices_Status`, nên nó có dùng index đó." },
@@ -720,7 +720,7 @@ await mailer.SendAsync(orderId, ct);   // chỉ tới đây khi đã commit`,
               q: "Vì sao SQL Server chọn 71 làm nạn nhân?",
               options: [
                 { t: "`logused` bằng 0 nên rollback rẻ nhất", ok: true, why: "Hai bên cùng mức ưu tiên thì bên ghi ít log hơn bị chọn. Vì vậy người dùng màn hình đọc là người thấy lỗi." },
-                { t: "Nó bắt đầu sau 88", why: "Thời điểm bắt đầu không phải tiêu chí. Graph cũng không cho thấy ai bắt đầu trước." },
+                { t: "Nó bắt đầu sau 88 nên mất ít công hơn", why: "Thời điểm bắt đầu không phải tiêu chí. Graph cũng không cho thấy ai bắt đầu trước." },
                 { t: "SELECT luôn bị chọn trước UPDATE", why: "Thường ra kết quả như vậy, nhưng luật là chi phí rollback và `DEADLOCK_PRIORITY`, không phải loại câu lệnh." },
                 { t: "Số spid nhỏ hơn", why: "Số phiên không có vai trò gì ở đây." },
               ],
@@ -1051,7 +1051,7 @@ sealed class Mail(StockDb db) : IMailer
         {
           q: "Log có lỗi `Execution Timeout Expired`, không có lỗi 1205 nào. Khả năng cao nhất là gì?",
           options: [
-            { t: "Bị chặn lâu: một transaction giữ khóa quá lâu, hoặc query quá chậm", ok: true, why: "Deadlock thì SQL Server xử lý trong vài giây bằng lỗi 1205. Timeout nghĩa là chờ mà không có vòng khép kín." },
+            { t: "Một transaction giữ khóa quá lâu, hoặc query chậm", ok: true, why: "Deadlock thì SQL Server xử lý trong vài giây bằng lỗi 1205. Timeout nghĩa là chờ mà không có vòng khép kín." },
             { t: "Deadlock, nhưng bên thắng nên không thấy lỗi 1205", why: "Bên thắng chỉ chờ tới khi nạn nhân bị rollback, thường vài giây, rồi chạy tiếp." },
             { t: "Deadlock mà SQL Server không phát hiện được", why: "Vòng chờ khóa trong một database luôn được phát hiện. Hãy tìm transaction đang giữ khóa lâu." },
             { t: "RCSI đang tắt nên mọi câu SELECT đều hết giờ", why: "RCSI tắt làm đọc phải chờ ghi, nhưng chỉ hết giờ khi có ai đó giữ khóa quá lâu." },
@@ -1375,4 +1375,140 @@ sealed class Cluster : IReplicaMonitor
     },
   },
 
-project: null };
+  project: {
+    id: "p-senior-efcore",
+    title: "API lịch sử đơn hàng lớn",
+    goal: "Đưa trang lịch sử đơn hàng từ OFFSET và N+1 về một câu SQL dùng keyset, có index đi kèm, và triển khai được trên bảng lớn đang chạy.",
+    master: ["M1", "M2", "M3"],
+    minutes: 60,
+    brief: ["Bảng `Orders` có 200 triệu dòng. Khách mua nhiều mở lịch sử đơn thì mỗi trang mất vài giây, và đôi khi thấy một đơn hai lần.", "Phần 1 viết câu SQL cho một trang. Phần 2 đọc số đo và lên kế hoạch triển khai."],
+    parts: [
+      {
+        type: "sql",
+        title: "Một trang lịch sử bằng một câu SQL",
+        minutes: 30,
+        brief: [
+          "Khách 7 vừa xem tới đơn `Id = 205`, đặt lúc `2026-09-10 10:00:00.120`. Viết câu lấy **3 đơn kế tiếp**, cũ hơn, theo thứ tự mới nhất trước.",
+          "- Trả về `Id`, `CreatedAt`, `Total`, `ItemCount` (số dòng hàng của đơn, có thể bằng 0).",
+          "- Các đơn trùng thời điểm sắp theo `Id` giảm dần, không sót và không lặp.",
+          "- Không dùng `OFFSET`, không đọc hết bảng, không phải sắp xếp lại kết quả.",
+        ],
+        schema: sql`CREATE TABLE Orders (
+    Id         INTEGER PRIMARY KEY,
+    CustomerId INTEGER NOT NULL,
+    CreatedAt  TEXT NOT NULL,
+    Total      INTEGER NOT NULL
+);
+CREATE TABLE OrderLines (
+    Id      INTEGER PRIMARY KEY,
+    OrderId INTEGER NOT NULL,
+    Name    TEXT NOT NULL
+);
+CREATE INDEX IX_Orders_Customer ON Orders (CustomerId, CreatedAt DESC, Id DESC);
+CREATE INDEX IX_OrderLines_Order ON OrderLines (OrderId);`,
+        datasets: [
+          {
+            name: "Vừa có đơn mới chen vào",
+            why: "Trang trước hiển thị 3 đơn, sau đó khách đặt thêm đơn 300. `OFFSET 3` lấy lại đơn 205. Keyset bắt đầu từ đơn cuối đã xem nên không lệch. Đơn 201 không có dòng hàng nào vẫn phải hiện, với `ItemCount` bằng 0.",
+            sql: sql`INSERT INTO Orders VALUES
+ (300,7,'2026-09-12 09:00:00.000',10),(207,7,'2026-09-11 08:00:00.000',20),(206,7,'2026-09-10 12:00:00.000',30),
+ (205,7,'2026-09-10 10:00:00.120',40),(203,7,'2026-09-09 10:00:00.000',50),(201,7,'2026-09-08 10:00:00.000',60),
+ (200,7,'2026-09-07 10:00:00.000',70),(199,7,'2026-09-06 10:00:00.000',80),(204,8,'2026-09-09 11:00:00.000',90);
+INSERT INTO OrderLines VALUES (1,203,'Bút'),(2,203,'Vở'),(3,200,'Thước'),(4,204,'Cặp'),(5,205,'Kéo');`,
+          },
+          {
+            name: "Nhiều đơn trùng thời điểm",
+            why: "Đơn nhập hàng loạt có cùng `CreatedAt`. Chỉ so `CreatedAt <` thì mất đơn 204 và 202. Đơn 210 cũ hơn nhưng Id lớn hơn, nên lọc theo `Id < 205` một mình cũng sai.",
+            sql: sql`INSERT INTO Orders VALUES
+ (206,7,'2026-09-10 10:00:00.120',10),(205,7,'2026-09-10 10:00:00.120',20),(204,7,'2026-09-10 10:00:00.120',30),
+ (202,7,'2026-09-10 10:00:00.120',40),(210,7,'2026-09-10 10:00:00.110',50),(201,7,'2026-09-01 10:00:00.000',60);
+INSERT INTO OrderLines VALUES (1,204,'Bút'),(2,210,'Vở'),(3,210,'Thước'),(4,210,'Cặp');`,
+          },
+          {
+            name: "Đã hết đơn cũ",
+            why: "Không còn đơn nào cũ hơn thì trả về rỗng, không lấy nhầm đơn của khách khác.",
+            sql: sql`INSERT INTO Orders VALUES (205,7,'2026-09-10 10:00:00.120',10),(100,8,'2026-09-01 10:00:00.000',20);`,
+          },
+        ],
+        ordered: true,
+        plans: [
+          {
+            name: "Đi thẳng theo index, không sắp xếp lại",
+            why: "Index đã có thứ tự khách, thời điểm, Id. Plan còn `TEMP B-TREE` nghĩa là database phải gom rồi sắp xếp. Đếm dòng hàng bằng truy vấn con cho từng đơn trong trang thì không cần `GROUP BY` trên cả lịch sử.",
+            must: ["USING INDEX IX_Orders_Customer"],
+            mustNot: ["SCAN Orders", "SCAN OrderLines", "TEMP B-TREE"],
+          },
+        ],
+        rules: [
+          { name: "Không dùng OFFSET", why: "OFFSET vẫn phải đi qua mọi dòng bị bỏ, và lệch trang khi có đơn mới.", test: (a) => !/\boffset\b/i.test(a) || "Câu SQL còn OFFSET" },
+        ],
+        starter: sql`SELECT o.Id, o.CreatedAt, o.Total, COUNT(*) AS ItemCount
+FROM Orders o
+JOIN OrderLines l ON l.OrderId = o.Id
+WHERE o.CustomerId = 7
+GROUP BY o.Id, o.CreatedAt, o.Total
+ORDER BY o.CreatedAt DESC
+LIMIT 3 OFFSET 3;
+`,
+        solution: sql`SELECT o.Id, o.CreatedAt, o.Total,
+       (SELECT COUNT(*) FROM OrderLines l WHERE l.OrderId = o.Id) AS ItemCount
+FROM Orders o
+WHERE o.CustomerId = 7
+  AND (o.CreatedAt, o.Id) < ('2026-09-10 10:00:00.120', 205)
+ORDER BY o.CreatedAt DESC, o.Id DESC
+LIMIT 3;
+`,
+        hints: ["So cả cặp `(CreatedAt, Id)` với đơn cuối đã xem. Số dòng hàng đếm bằng truy vấn con trong SELECT, để `LIMIT` chỉ phải đụng 3 đơn."],
+        debrief: "SQL Server không có phép so sánh cặp cột, nên viết `CreatedAt < @c OR (CreatedAt = @c AND Id < @id)`, thêm `CreatedAt <= @c` để plan seek được. API nên đọc dư một dòng để biết còn trang sau hay không.",
+      },
+      {
+        type: "steps",
+        title: "Đọc số đo và lên kế hoạch triển khai",
+        minutes: 30,
+        brief: ["Đây là số đo dựng của endpoint cũ trên SQL Server, trang 2.001 của một khách bán sỉ, mỗi trang 20 đơn."],
+        code: {
+          lang: "text",
+          text: `ORDER BY CreatedAt DESC OFFSET 40000 ROWS FETCH NEXT 20 ROWS ONLY
+Index Seek IX_Orders_CustomerId   Actual Rows: 40020
+Key Lookup PK_Orders              Actual Executions: 40020
+Sort                              Actual Rows: 20
+logical reads: 160000   số câu SQL cho mỗi request: 21`,
+        },
+        steps: [
+          { kind: "number", q: "Request này đọc bao nhiêu MB từ buffer pool? Mỗi trang 8 KB, 1 MB = 1.024 KB.", answer: 1250, unit: "MB", traps: [{ value: 160000, why: "Đó là số trang. Nhân 8 KB rồi đổi sang MB." }, { value: 1280000, why: "Đó là KB. Chia thêm 1.024 để ra MB." }], why: "160.000 × 8 KB = 1.280.000 KB, chia 1.024 được 1.250 MB, chỉ để hiện 20 đơn." },
+          {
+            kind: "one",
+            q: "21 câu SQL cho mỗi request đến từ đâu?",
+            options: [
+              { t: "Một câu lấy trang, rồi mỗi đơn thêm một câu đếm dòng hàng", ok: true, why: "1 + 20 = 21, đúng dấu hiệu N+1. Đưa phép đếm vào `Select` để EF Core sinh một câu." },
+              { t: "Mỗi lần Key Lookup được tính là một câu SQL riêng biệt", why: "Key Lookup là bước bên trong một câu. Nếu tính vậy thì phải là hơn 40.000." },
+              { t: "EF Core tự chia câu OFFSET lớn thành nhiều câu nhỏ hơn", why: "EF Core không chia OFFSET. Một `Skip/Take` sinh một câu." },
+            ],
+          },
+          {
+            kind: "order",
+            q: "Sắp xếp các bước đưa keyset lên production mà client cũ không hỏng.",
+            items: [
+              { t: "Tạo index (CustomerId, CreatedAt DESC, Id DESC) ở chế độ online", why: "Query mới dựa vào index này, nên nó phải có trước." },
+              { t: "Thêm tham số cursor, vẫn giữ tham số page cũ", why: "Cần index đã sẵn sàng. Client cũ vẫn chạy như trước." },
+              { t: "Chuyển web và app sang dùng cursor", why: "Chỉ chuyển được khi API đã nhận cursor." },
+              { t: "Đo tới khi không còn ai gọi tham số page", why: "App cũ trên điện thoại có thể còn gọi nhiều tuần sau." },
+              { t: "Gỡ tham số page và index cũ không còn dùng", why: "Bước khó quay lại nhất, nên làm sau khi có số đo." },
+            ],
+            why: "Thêm trước, chuyển sau, gỡ cuối cùng. Mỗi bước đều quay lui được mà không làm hỏng client đang chạy.",
+          },
+          {
+            kind: "one",
+            q: "PM muốn vẫn nhảy được tới “trang 37”. Đề xuất nào hợp lý nhất?",
+            options: [
+              { t: "Hỏi nhu cầu thật, rồi cho lọc theo tháng kết hợp keyset", ok: true, why: "Người ta nhảy trang để tìm một đơn cũ. Lọc theo thời gian đưa họ tới nơi nhanh hơn và vẫn dùng index." },
+              { t: "Giữ OFFSET cho mọi khách và tăng thêm CPU cho database", why: "Chi phí tăng theo số trang, nên CPU chỉ dời ngày sập lại." },
+              { t: "Để client gọi cursor liên tiếp 36 lần rồi hiện trang 37", why: "Vẫn đọc đủ 36 trang, lại thêm 36 lượt gọi mạng." },
+            ],
+          },
+        ],
+        debrief: "Ba lỗi cộng dồn: OFFSET sâu, index thiếu cột gây Key Lookup, và N+1. Sửa một lỗi thì hai lỗi kia vẫn còn. Sau khi triển khai, đo lại logical reads và số câu SQL của đúng khách bán sỉ này.",
+      },
+    ],
+  },
+};

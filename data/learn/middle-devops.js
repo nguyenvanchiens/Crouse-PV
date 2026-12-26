@@ -1312,3 +1312,567 @@ spec:
         },
       ],
     },
+
+    "m-migrate-startup": {
+      can: "Đưa migration ra khỏi lúc khởi động app, và đổi tên một cột trên bảng hàng chục triệu dòng trong khi bản cũ vẫn đang phục vụ.",
+      master: ["M4", "M2"],
+      minutes: 60,
+      sections: [
+        {
+          h: "Ba triệu chứng, ba nguyên nhân",
+          table: {
+            head: ["Triệu chứng", "Nguyên nhân"],
+            rows: [
+              ["`There is already an object named…`", "Bốn pod cùng đọc `__EFMigrationsHistory`, cùng thấy chưa chạy, cùng `CREATE TABLE`. EF Core 9 trở lên có khóa toàn database cho `Migrate()`, bản cũ hơn thì không"],
+              ["CrashLoopBackOff", "Migration 6 phút chạy trước `app.Run()`, cổng chưa mở, liveness trượt, container bị giết giữa chừng rồi làm lại từ đầu"],
+              ["`Invalid column name` ở pod cũ", "Schema đã đổi mà pod bản cũ vẫn đang phục vụ. Khóa nào cũng không giúp được chuyện này"],
+            ],
+          },
+          after: ["Hai cái đầu là chuyện **chạy migration ở đâu**. Cái thứ ba là chuyện **viết migration thế nào**. Sửa một nửa thì vẫn còn lỗi."],
+        },
+        {
+          h: "Migration là một bước deploy riêng",
+          p: [
+            "Pipeline chạy migration đúng một lần, **trước** khi thay pod. Có hai dạng đóng gói: **bundle** (`dotnet ef migrations bundle`), một file chạy được không cần SDK, hợp với tự động hóa; và **script** (`dotnet ef migrations script --idempotent`), hợp khi DBA phải đọc SQL trước.",
+            "Tài khoản chạy migration có quyền đổi schema. Tài khoản của app chỉ cần đọc và ghi dữ liệu. App bị chiếm quyền thì kẻ tấn công cũng không `DROP TABLE` được.",
+            "Tránh initContainer: nó chạy lại cho **mỗi** pod, tức là quay về vấn đề cũ. Dùng một Kubernetes Job hoặc một bước trong pipeline.",
+          ],
+        },
+        {
+          h: "Bản cũ và bản mới sống cùng nhau",
+          p: [
+            "Rolling update nghĩa là trong vài phút, và cả khi phải rollback, hai phiên bản code dùng chung một schema. Mỗi migration phải chạy được với **bản code ngay trước nó**.",
+            "Quy trình expand/contract: **mở rộng** (chỉ thêm, không ai bị ảnh hưởng), **chuyển đổi** (ghi cả hai nơi, chép dữ liệu cũ, rồi đọc từ nơi mới), **thu hẹp** (xóa cái cũ khi chắc chắn không còn ai dùng). Đổi tên một cột vì thế cần vài lần phát hành.",
+          ],
+          list: [
+            "An toàn trong một bước: thêm bảng, thêm cột cho phép NULL hoặc có default hằng số, thêm index kiểu online.",
+            "Không an toàn trong một bước: đổi tên, xóa, đổi kiểu, thêm `NOT NULL` không có default.",
+          ],
+        },
+        {
+          h: "Bảng lớn trên SQL Server",
+          list: [
+            "`CREATE INDEX` thường khóa ghi suốt lúc chạy. `WITH (ONLINE = ON)` thì không, nhưng chỉ có ở một số edition (Enterprise, Azure SQL). Kiểm tra edition của production trước khi viết.",
+            "Thêm cột `NOT NULL` với default hằng số chạy gần như tức thì từ SQL Server 2012 bản Enterprise, vì giá trị chỉ lưu trong metadata. Edition khác có thể phải ghi lại cả bảng.",
+            "`UPDATE` 60 triệu dòng trong một lệnh giữ khóa hàng loạt và làm phình transaction log. Chia lô vài nghìn dòng.",
+            "`ALTER TABLE` nào cũng cần khóa schema trong chốc lát. Có một truy vấn dài đang chạy thì nó phải chờ, và mọi truy vấn khác xếp hàng sau nó. Đặt `SET LOCK_TIMEOUT` rồi thử lại lúc vắng.",
+          ],
+          p: ["Trong T-SQL, thêm cột rồi dùng cột đó ngay trong **cùng một batch** sẽ lỗi `Invalid column name`, vì cả batch được biên dịch trước khi chạy. Ngăn bằng `GO`, hoặc bọc câu sau trong `EXEC`."],
+        },
+        {
+          h: "Khi migration hỏng giữa chừng",
+          p: [
+            "SQL Server và PostgreSQL cho phép đặt DDL trong transaction, nên một migration lỗi được rollback trọn vẹn. EF Core 10 bọc **mỗi migration một transaction**; riêng EF Core 9 bọc mọi migration đang chờ vào một transaction.",
+            "Ngoại lệ là những lệnh chạy với `suppressTransaction: true`, ví dụ tạo index dạng resumable. Chúng không được rollback, nên để mỗi lệnh như vậy trong một migration riêng và viết cho chạy lại được.",
+          ],
+        },
+      ],
+      fix: {
+        title: "App không migrate, pipeline làm việc đó",
+        lang: "bash",
+        code: `# CI: đóng gói migration cùng commit với image
+dotnet ef migrations bundle --self-contained --target-runtime linux-x64 -o artifacts/efbundle
+
+# Deploy: chạy một lần, bằng tài khoản có quyền DDL, thành công mới đi tiếp
+./efbundle --connection "$MIGRATION_CONNECTION"
+kubectl set image deployment/api api=registry.local/api:2.4.0
+kubectl rollout status deployment/api --timeout=10m
+
+# Program.cs chỉ còn thế này
+#   if (app.Environment.IsDevelopment()) await db.Database.MigrateAsync();`,
+        why: ["`efbundle` thoát với mã khác 0 khi lỗi, nên pipeline dừng trước khi thay pod. Bản cũ vẫn chạy với schema cũ, khách không bị ảnh hưởng."],
+      },
+      mistakes: [
+        { wrong: "Nâng lên EF Core 10 rồi giữ `Migrate()` trong `Program.cs`, vì đã có khóa.", right: "Khóa chỉ chặn chạy trùng. Pod vẫn chờ migration dài, app vẫn cần quyền DDL, bản cũ vẫn hỏng nếu schema không tương thích." },
+        { wrong: "Chuẩn bị sẵn `Down()` làm kế hoạch rollback.", right: "`Down()` của lệnh thêm cột là xóa cột, tức là mất dữ liệu vừa ghi. Với expand/contract, rollback chỉ là deploy lại code cũ, schema để nguyên." },
+      ],
+      followUp: "Tùy lệnh nào hỏng. Với EF Core 10 trên SQL Server, mỗi migration nằm trong một transaction, nên migration hỏng được rollback và các migration trước nó đã ghi vào `__EFMigrationsHistory`. Ngoại lệ là lệnh chạy ngoài transaction, và script do công cụ khác chạy mà không dừng khi gặp lỗi: lúc đó có thể còn lại một nửa. Cách làm: dừng rollout, so `__EFMigrationsHistory` với các đối tượng thật có trong database, rồi **sửa tới** bằng một migration mới hoặc chạy lại phần viết theo kiểu có kiểm tra tồn tại. Chỉ khôi phục từ backup khi dữ liệu đã hỏng, vì cách đó mất mọi giao dịch sau thời điểm backup.",
+      sources: [
+        { t: "Applying Migrations (EF Core)", u: "https://learn.microsoft.com/en-us/ef/core/managing-schemas/migrations/applying" },
+        { t: "ALTER TABLE (Transact-SQL)", u: "https://learn.microsoft.com/en-us/sql/t-sql/statements/alter-table-transact-sql?view=sql-server-ver17" },
+      ],
+      practice: [
+        {
+          type: "steps",
+          title: "Đổi tên cột trong khi vẫn bán hàng",
+          minutes: 15,
+          brief: [
+            "Bảng `Customers` có 60 triệu dòng. Cần đổi cột `Phone` thành `PhoneNumber`. Service chạy 6 pod, rolling update, không có giờ bảo trì.",
+            "Lên thứ tự, tính thời gian, rồi xử lý hai tình huống xấu.",
+          ],
+          steps: [
+            {
+              kind: "order",
+              q: "Sắp xếp các bước sao cho lúc nào cũng có thể quay lại bản code liền trước.",
+              items: [
+                { t: "Migration: thêm cột `PhoneNumber` cho phép NULL", why: "Code nào ghi vào `PhoneNumber` cũng cần cột này có trước. Bản đang chạy không biết tới nó nên không bị ảnh hưởng." },
+                { t: "Deploy bản ghi cả hai cột, vẫn đọc từ `Phone`", why: "Phải ghi đôi trước khi chép dữ liệu cũ, nếu không những khách vừa sửa số trong lúc chép sẽ bị lệch." },
+                { t: "Chép dữ liệu cũ sang `PhoneNumber` theo từng lô", why: "Chỉ chép khi dữ liệu mới đã được ghi đôi, và phải xong trước khi có ai đọc cột mới." },
+                { t: "Đếm số dòng mà hai cột khác nhau, phải bằng 0", why: "Kiểm tra sau khi chép xong và trước khi chuyển sang đọc cột mới, vì sau đó sai là khách thấy ngay." },
+                { t: "Deploy bản đọc từ `PhoneNumber`, vẫn ghi cả hai cột", why: "Còn ghi đôi thì phát hiện lỗi vẫn quay lại bản trước được, vì `Phone` vẫn đúng." },
+                { t: "Deploy bản không còn đụng tới `Phone`", why: "Chỉ bỏ ghi đôi khi việc đọc cột mới đã chạy ổn. Phải xong trên mọi pod trước khi xóa cột." },
+                { t: "Migration: xóa cột `Phone`", why: "Đây là bước duy nhất không quay lại được, nên nằm cuối cùng." },
+              ],
+              why: "Bốn lần thay đổi code và schema xen kẽ, mỗi lần đều tương thích với bản liền trước. Đổi tên trong một bước thì gọn hơn trên giấy, nhưng 6 pod cũ sẽ lỗi ngay lập tức.",
+            },
+            {
+              kind: "number",
+              q: "Mỗi lô chép 5.000 dòng, chạy 0,4 giây, nghỉ 0,1 giây giữa hai lô để nhường tài nguyên. Chép xong 60 triệu dòng mất bao lâu?",
+              unit: "phút",
+              answer: 100,
+              tolerance: 1,
+              why: "60.000.000 / 5.000 = 12.000 lô. Mỗi lô 0,5 giây, tổng 6.000 giây = 100 phút.",
+              traps: [
+                { value: 80, why: "Bạn quên khoảng nghỉ. 12.000 × 0,4 = 4.800 giây = 80 phút, còn thiếu 1.200 giây nghỉ." },
+                { value: 6000, why: "Đó là số giây. Đổi ra phút." },
+              ],
+            },
+            {
+              kind: "one",
+              q: "Bundle của EF Core 10 có ba migration đang chờ: A, B, C. A xong. B gồm ba lệnh trong transaction và hỏng ở lệnh thứ hai. Database đang ở đâu?",
+              options: [
+                { t: "Có A, không có gì của B, C chưa chạy", ok: true, why: "EF Core 10 bọc mỗi migration một transaction. B rollback cả ba lệnh, bundle dừng nên C không chạy." },
+                { t: "Có A và lệnh đầu tiên của B, C chưa chạy", why: "Chỉ đúng khi B chạy với `suppressTransaction: true`, hoặc trên MySQL, nơi mỗi lệnh DDL tự commit." },
+                { t: "Không có gì, cả ba được rollback về ban đầu", why: "Đó là hành vi của EF Core 9, bản duy nhất gộp mọi migration đang chờ vào một transaction." },
+                { t: "Có A và C, còn B được đánh dấu để chạy lại sau", why: "EF chạy theo thứ tự và dừng ở lỗi đầu tiên, không nhảy qua migration hỏng." },
+              ],
+            },
+            {
+              kind: "one",
+              q: "Một giờ sau khi deploy bản đọc từ `PhoneNumber`, phát hiện nó cắt mất số 0 ở đầu khi hiển thị. Làm gì trước?",
+              options: [
+                { t: "Deploy lại bản trước, schema để nguyên", ok: true, why: "Bản đang chạy vẫn ghi cả hai cột nên `Phone` còn đúng. Quay lại code mất vài phút và không mất dữ liệu." },
+                { t: "Chạy `Down()` để bỏ cột `PhoneNumber` rồi deploy lại bản trước", why: "Bản trước vẫn ghi vào `PhoneNumber`. Xóa cột là làm nó hỏng ngay." },
+                { t: "Khôi phục database từ bản backup trước khi deploy", why: "Mất mọi đơn hàng trong một giờ qua để sửa một lỗi hiển thị." },
+                { t: "Viết bản sửa gấp và deploy tiếp, để khỏi phải quay lại", why: "Bản sửa gấp có thể sai tiếp. Quay lại trước để khách hết bị ảnh hưởng, rồi sửa bình tĩnh." },
+              ],
+            },
+          ],
+          debrief: "Cả quy trình chỉ có một bước không quay lại được, và nó nằm cuối, khi không còn ai dùng cột cũ. Khi thiết kế một thay đổi schema, hãy tìm bước không quay lại được trước, rồi đẩy nó ra xa nhất có thể.",
+        },
+        {
+          type: "text",
+          title: "Script mở rộng cho bảng 60 triệu dòng",
+          minutes: 20,
+          lang: "sql",
+          brief: [
+            "Viết script T-SQL cho bước mở rộng trên SQL Server (bản Enterprise), bảng `dbo.Customers(Id INT PRIMARY KEY, Phone NVARCHAR(20) NULL, …)`:",
+            "- Thêm cột `PhoneNumber NVARCHAR(20)`.",
+            "- Chép dữ liệu từ `Phone` sang theo lô, không quá 10.000 dòng mỗi lô. Khoảng 3 triệu khách có `Phone` là NULL.",
+            "- Tạo index `IX_Customers_PhoneNumber` mà không khóa ghi.",
+            "- Chạy lại script lần hai, hoặc sau khi hỏng giữa chừng, không được lỗi.",
+            "- Bản code cũ vẫn chạy bình thường trong và sau khi script chạy.",
+            "App đã ghi vào cả hai cột từ trước khi phần chép dữ liệu chạy, bạn không cần lo phần đó.",
+          ],
+          starter: `EXEC sp_rename 'dbo.Customers.Phone', 'PhoneNumber', 'COLUMN';
+
+UPDATE dbo.Customers SET PhoneNumber = Phone;
+
+CREATE INDEX IX_Customers_PhoneNumber ON dbo.Customers(PhoneNumber);
+`,
+          rules: [
+            {
+              name: "Chỉ thêm, không đổi tên hay xóa", why: "Pod bản cũ vẫn đang đọc và ghi cột Phone.",
+              test: (s) => { const t = tsql(s); const m = t.match(/sp_rename|DROP\s+COLUMN|ALTER\s+COLUMN|DROP\s+TABLE|TRUNCATE/i); return m ? `Còn lệnh phá bản cũ: ${m[0]}` : true; },
+            },
+            {
+              name: "Thêm cột PhoneNumber mà không bắt buộc có giá trị", why: "INSERT của bản cũ không nhắc tới PhoneNumber. NOT NULL không có default là bản cũ không thêm khách được nữa.",
+              test: (s) => {
+                const m = tsql(s).replace(/\s+/g, " ").match(/ADD\s+\[?PhoneNumber\]?\s+N?VARCHAR\s*\(\s*\d+\s*\)([^;]*?)(?=;|\bEND\b|\bGO\b|\bUPDATE\b|\bCREATE\b|'|$)/i);
+                if (!m) return "Chưa thấy lệnh ALTER TABLE … ADD PhoneNumber NVARCHAR(20).";
+                return /NOT\s+NULL/i.test(m[1]) && !/DEFAULT/i.test(m[1]) ? "Cột mới đang là NOT NULL không có default." : true;
+              },
+            },
+            {
+              name: "Cột mới được dùng ở một batch khác", why: "SQL Server biên dịch cả batch trước khi chạy. Lúc đó PhoneNumber chưa tồn tại, nên batch lỗi mà chưa làm gì cả.",
+              test: (s) => {
+                for (const b of batches(s)) {
+                  const bare = b.replace(/N?'(?:[^']|'')*'/g, "''");
+                  if (/ADD\s+\[?PhoneNumber/i.test(bare) && /PhoneNumber/i.test(bare.replace(/ADD\s+\[?PhoneNumber\]?/i, ""))) return "Lệnh dùng PhoneNumber đang nằm chung batch với lệnh thêm cột. Ngăn bằng GO, hoặc bọc trong EXEC('…').";
+                }
+                return true;
+              },
+            },
+            {
+              name: "Chép theo lô nhỏ", why: "Một UPDATE cho 60 triệu dòng giữ khóa rất lâu và làm phình transaction log.",
+              test: (s) => {
+                const t = tsql(s).replace(/\s+/g, " ");
+                if (!/\bUPDATE\b/i.test(t)) return "Chưa có phần chép dữ liệu.";
+                if (!/\bWHILE\b/i.test(t) && !/\bGOTO\b/i.test(t)) return "Chưa có vòng lặp, cả bảng đang được cập nhật trong một lệnh.";
+                const top = t.match(/TOP\s*\(?\s*(@\w+|\d+)/i);
+                if (!top) return /\bId\]?\s*(>|BETWEEN)/i.test(t) ? true : "Mỗi lượt cần giới hạn số dòng, ví dụ UPDATE TOP (5000).";
+                const n = top[1].startsWith("@") ? Number(t.match(new RegExp(`${top[1]}\\s+(?:AS\\s+)?INT\\s*=\\s*(\\d+)`, "i"))?.[1] ?? t.match(new RegExp(`SET\\s+${top[1]}\\s*=\\s*(\\d+)`, "i"))?.[1]) : Number(top[1]);
+                if (!n) return `Không thấy giá trị của ${top[1]}.`;
+                return n <= 10000 ? true : `Lô ${n} dòng, vượt quá 10.000.`;
+              },
+            },
+            {
+              name: "Vòng lặp chắc chắn kết thúc", why: "3 triệu khách có Phone là NULL. Chỉ lọc PhoneNumber IS NULL thì những dòng này được cập nhật mãi mà vẫn NULL.",
+              test: (s) => {
+                const t = tsql(s).replace(/\s+/g, " ").replace(/[[\]]/g, "");
+                if (/\bId\s*(>|BETWEEN)/i.test(t) || /\bPhone\s+IS\s+NOT\s+NULL/i.test(t) || /PhoneNumber\s*(<>|!=)\s*(\w+\.)?Phone\b/i.test(t) || /EXISTS\s*\(\s*SELECT[^)]*(EXCEPT|INTERSECT)/i.test(t)) return /\bUPDATE\b/i.test(t) ? true : "Chưa có phần chép dữ liệu.";
+                return "Điều kiện lọc chưa loại những dòng có Phone là NULL.";
+              },
+            },
+            {
+              name: "Tạo index không khóa ghi", why: "CREATE INDEX mặc định chặn mọi INSERT, UPDATE trên bảng cho tới khi xong.",
+              test: (s) => {
+                const m = tsql(s).replace(/\s+/g, " ").match(/CREATE\s+(?:NONCLUSTERED\s+)?INDEX\s+\[?IX_Customers_PhoneNumber\]?([\s\S]*)/i);
+                if (!m) return "Chưa thấy lệnh tạo IX_Customers_PhoneNumber.";
+                return /ONLINE\s*=\s*ON/i.test(m[1]) ? true : "Thiếu WITH (ONLINE = ON).";
+              },
+            },
+            {
+              name: "Chạy lại lần hai không lỗi", why: "Script có thể hỏng ở phút thứ 90. Người trực phải chạy lại được mà không cần sửa tay.",
+              test: (s) => {
+                const t = tsql(s).replace(/\s+/g, " "), history = /__EFMigrationsHistory/i.test(t);
+                const add = t.search(/ADD\s+\[?PhoneNumber/i), ix = t.search(/CREATE\s+(?:NONCLUSTERED\s+)?INDEX/i);
+                if (add >= 0 && !history && !/COL_LENGTH\s*\(|sys\.columns|INFORMATION_SCHEMA\.COLUMNS/i.test(t.slice(0, add)) && !/BEGIN\s+TRY/i.test(t.slice(0, add))) return "Lệnh thêm cột chưa kiểm tra cột đã có hay chưa, ví dụ IF COL_LENGTH(…) IS NULL.";
+                if (ix >= 0 && !history && !/sys\.indexes|INDEXPROPERTY|INDEX_COL/i.test(t.slice(0, ix))) return "Lệnh tạo index chưa kiểm tra index đã có hay chưa, ví dụ qua sys.indexes.";
+                return add < 0 ? "Chưa thấy lệnh thêm cột." : true;
+              },
+            },
+          ],
+          solution: `SET LOCK_TIMEOUT 5000;   -- không chờ mãi sau một truy vấn dài
+
+IF COL_LENGTH('dbo.Customers', 'PhoneNumber') IS NULL
+    ALTER TABLE dbo.Customers ADD PhoneNumber NVARCHAR(20) NULL;
+GO
+
+-- Chạy lại thì tự làm tiếp từ những dòng chưa chép
+DECLARE @batch INT = 5000, @rows INT = 1;
+WHILE @rows > 0
+BEGIN
+    UPDATE TOP (@batch) dbo.Customers
+    SET PhoneNumber = Phone
+    WHERE PhoneNumber IS NULL AND Phone IS NOT NULL;
+
+    SET @rows = @@ROWCOUNT;
+    WAITFOR DELAY '00:00:00.100';   -- nhường tài nguyên cho khách
+END
+GO
+
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_Customers_PhoneNumber' AND object_id = OBJECT_ID('dbo.Customers'))
+    CREATE INDEX IX_Customers_PhoneNumber ON dbo.Customers(PhoneNumber) WITH (ONLINE = ON);
+GO
+`,
+          hints: ["Bốn việc, ngăn nhau bằng `GO`. Với vòng lặp, hãy tự chạy thầm trường hợp chỉ còn lại những dòng có `Phone` là NULL: `@@ROWCOUNT` có về 0 không?"],
+          debrief: "`UPDATE TOP` lọc theo `PhoneNumber IS NULL` phải quét lại từ đầu bảng ở mỗi lô, nên các lô cuối chậm dần. Với bảng rất lớn, hãy đi theo khoảng `Id` (`WHERE Id > @last AND Id <= @last + 5000`) và ghi `@last` ra một bảng tiến độ. Bộ kiểm tra ở đây chỉ đọc chữ, chưa chạy script trên SQL Server; hãy thử trên bản sao dữ liệu trước khi dùng thật.",
+        },
+      ],
+      recall: [
+        {
+          q: "Bản mới thêm cột `Status NVARCHAR(10) NOT NULL` không có default. Migration chạy xong trước rollout. Trong lúc rollout, ai gặp lỗi?",
+          options: [
+            { t: "Pod bản cũ, khi thêm dòng mới", ok: true, why: "INSERT của bản cũ không nhắc tới `Status` nên vi phạm NOT NULL. Đọc thì vẫn bình thường." },
+            { t: "Pod bản mới, vì dữ liệu cũ chưa có giá trị cho `Status`", why: "Nếu bảng có sẵn dữ liệu thì chính lệnh ALTER đã lỗi. Khi đã qua được, bản mới luôn ghi `Status`." },
+            { t: "Không ai, vì migration đã chạy xong trước khi thay pod", why: "Chạy trước là đúng, nhưng schema mới vẫn phải tương thích với code cũ đang phục vụ." },
+            { t: "Cả hai bản, khi đọc các dòng cũ", why: "Đọc thêm một cột lạ không làm EF lỗi, vì EF chỉ lấy những cột nó biết." },
+          ],
+        },
+        {
+          q: "Vì sao chạy migration trong initContainer của Deployment không giải quyết được vấn đề gốc?",
+          options: [
+            { t: "initContainer chạy cho từng pod, nên vẫn nhiều tiến trình cùng migrate", ok: true, why: "Mỗi pod mới, kể cả khi scale thêm lúc nửa đêm, lại chạy migration một lần nữa." },
+            { t: "initContainer không kết nối được database vì mạng chưa sẵn sàng", why: "initContainer dùng chung mạng của pod và kết nối ra ngoài bình thường." },
+            { t: "initContainer bị liveness probe giết sau vài phút", why: "Probe của container chính chưa chạy khi initContainer chưa xong. Đây lại là điểm initContainer tốt hơn `Migrate()` trong app." },
+            { t: "initContainer chỉ chạy được shell script, không chạy được bundle", why: "initContainer là container bình thường, chạy được bất cứ gì trong image của nó." },
+          ],
+        },
+      ],
+    },
+  },
+
+  project: {
+    id: "p-middle-devops",
+    title: "Đưa service đặt bàn lên production",
+    goal: "Từ một repo chạy được trên máy dev, tự viết Dockerfile, manifest Kubernetes và kế hoạch phát hành có đổi schema, sao cho deploy giữa giờ cao điểm mà khách không nhận ra.",
+    master: ["M4", "M5"],
+    minutes: 115,
+    brief: [
+      "`Booking` là service đặt bàn của một chuỗi nhà hàng: ASP.NET Core trên .NET 10, SQL Server, 4 pod. Bản 1.4.0 đổi tên một cột và là bản đầu tiên bạn tự chịu trách nhiệm.",
+      "Ba phần: đóng gói, triển khai, phát hành. Không có code mẫu để sửa ở hai phần đầu.",
+    ],
+    parts: [
+      {
+        type: "text",
+        title: "Dockerfile",
+        minutes: 30,
+        lang: "dockerfile",
+        brief: [
+          "Build context là gốc repo, gồm: `nuget.config`, `Directory.Packages.props`, `src/Booking.Api/Booking.Api.csproj` (tham chiếu `src/Booking.Data/Booking.Data.csproj`), `tests/`, `docs/`.",
+          "- `nuget.config` trỏ tới một kho gói nội bộ và đọc mật khẩu từ biến môi trường `NUGET_TOKEN`. Token được đưa vào lúc build dưới dạng BuildKit secret có id `nuget_token`. Token không được nằm trong image hay lịch sử của nó.",
+          "- API chỉ trả JSON, giờ lưu UTC, không dùng culture. Đội bảo mật muốn image ít thành phần nhất có thể và chạy non-root bằng UID dạng số hoặc image non-root sẵn.",
+          "- Sửa code không được làm restore lại. App phải nhận được SIGTERM.",
+        ],
+        starter: `# syntax=docker/dockerfile:1
+`,
+        rules: [
+          { name: "Build bằng sdk, chạy bằng aspnet", why: "SDK và source không được đi theo lên production.", test: twoStages },
+          { name: "Image ghi rõ .NET 10", why: "Hai lần build cùng một commit phải cho cùng một phiên bản .NET.", test: pinned },
+          { name: "Sửa code không làm restore lại", why: "Trước restore cần đủ các file quyết định danh sách gói, gồm cả nuget.config.", test: restoreCached(["src/Booking.Api/Booking.Api.csproj", "src/Booking.Data/Booking.Data.csproj"], ["Directory.Packages.props", "nuget.config"]) },
+          {
+            name: "Token NuGet không nằm lại trong image", why: "ARG và ENV đều đọc lại được bằng docker history. BuildKit secret chỉ tồn tại trong lúc lệnh RUN đó chạy.",
+            test: (src) => {
+              const all = docker(src).flatMap((s) => s.list), leak = all.find((i) => (i.op === "ARG" || i.op === "ENV") && /token|password|secret/i.test(i.args)) ?? (/^\s*ARG\s+\w*(token|password|secret)/im.test(src) ? { op: "ARG" } : null);
+              if (leak) return `Token đang đi qua ${leak.op}.`;
+              const restore = all.find((i) => runs(i, /dotnet\s+restore/));
+              if (!restore) return "Chưa có lệnh dotnet restore.";
+              if (!/--mount=\S*type=secret/.test(restore.args)) return "Lệnh restore chưa gắn secret bằng --mount=type=secret,id=nuget_token.";
+              if (!/id=nuget_token/.test(restore.args)) return "Secret phải có id là nuget_token.";
+              return /env=NUGET_TOKEN|NUGET_TOKEN\s*=/.test(restore.args) ? true : "Secret đã được gắn nhưng chưa đưa vào biến NUGET_TOKEN cho dotnet restore.";
+            },
+          },
+          { name: "Chép code rồi mới publish", why: "Source phải có trong stage build trước khi publish.", test: publishAfterCode },
+          { name: "Stage chạy chỉ lấy kết quả publish", why: "Đường dẫn của COPY --from phải trùng nơi publish ghi ra.", test: takesOutput },
+          {
+            name: "Image chạy thật tối giản và non-root", why: "Chiseled hoặc alpine đều được chấp nhận. Service này không cần ICU và tzdata nên bản nhỏ nhất là đủ.",
+            test: (src) => { const last = docker(src).at(-1); return !last ? "Chưa có stage nào." : /chiseled|alpine|distroless/.test(last.base) ? nonRoot(src) : `${last.base} còn đủ shell và trình quản lý gói.`; },
+          },
+          { name: "App là process chính", why: "Dạng chuỗi cần shell, thứ mà image chiseled không có.", test: execEntry("Booking.Api.dll") },
+        ],
+        solution: `# syntax=docker/dockerfile:1
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+WORKDIR /src
+
+COPY nuget.config Directory.Packages.props ./
+COPY src/Booking.Data/Booking.Data.csproj src/Booking.Data/
+COPY src/Booking.Api/Booking.Api.csproj src/Booking.Api/
+RUN --mount=type=secret,id=nuget_token \\
+    NUGET_TOKEN=$(cat /run/secrets/nuget_token) \\
+    dotnet restore src/Booking.Api/Booking.Api.csproj
+
+COPY src/ src/
+RUN dotnet publish src/Booking.Api/Booking.Api.csproj -c Release -o /out --no-restore
+
+FROM mcr.microsoft.com/dotnet/aspnet:10.0-noble-chiseled
+WORKDIR /app
+COPY --from=build /out .
+USER $APP_UID
+ENTRYPOINT ["dotnet", "Booking.Api.dll"]
+`,
+        hints: ["Lệnh build tương ứng là `docker build --secret id=nuget_token,env=NUGET_TOKEN .`. Trong `RUN`, secret mặc định nằm ở `/run/secrets/<id>`."],
+        debrief: "`USER $APP_UID` là thừa trên image chiseled nhưng nên giữ: người đọc thấy ngay ý định, và ngày nào đổi base image thì app vẫn không quay về root. Bộ kiểm tra chỉ đọc Dockerfile. Hãy build thật một lần rồi chạy `docker image inspect` và `docker history` để tự xác nhận user và token.",
+      },
+      {
+        type: "text",
+        title: "Manifest Kubernetes",
+        minutes: 45,
+        lang: "yaml",
+        brief: [
+          "Viết một file gồm Deployment `booking`, Service `booking`, và Job chạy migration. Cho sẵn:",
+          "- Image app `registry.local/booking:1.4.0` (Dockerfile ở phần trước). Image `registry.local/booking-migrate:1.4.0` chứa `efbundle`, chạy một lần rồi thoát.",
+          "- App có `/health/live` và `/health/ready`. `ShutdownTimeout` là 20 giây. Ingress cần 6 giây để gỡ pod. Code không tự chờ.",
+          "- 4 pod, không lúc nào được thiếu. Bình thường mỗi pod dùng 200 MB RAM, cao nhất 350 MB.",
+          "- Chuỗi kết nối nằm trong hai Secret: `booking-db` (chỉ đọc, ghi) cho app và `booking-db-migrate` (có quyền DDL) cho Job. Cả hai dùng khóa `connection`. App đọc từ biến `ConnectionStrings__Default`, `efbundle` đọc biến `MIGRATION_CONNECTION`.",
+          "- Các service khác gọi `http://booking` ở cổng 80.",
+        ],
+        starter: `apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: booking
+spec:
+  replicas: 4
+`,
+        rules: [
+          { name: "Cổng khớp nhau từ Service vào tới app", why: "App giữ cổng mặc định của image .NET 10. Hai probe và targetPort phải trỏ vào đó.", test: portRule },
+          { name: "Service tìm thấy pod", why: "Service và Deployment chọn pod bằng label.", test: labelsMatch },
+          { name: "Hai probe hỏi hai câu khác nhau", why: "Liveness không được phụ thuộc database.", test: probePaths("/health/live", "/health/ready") },
+          { name: "Không root, không leo thang quyền", why: "Cluster production từ chối pod không đạt hai điều kiện này.", test: secured },
+          { name: "Tắt êm trong thời hạn", why: "Tính tổng: thời gian gỡ pod, thời gian app tắt, và phần dư.", test: graceful({ shutdown: 20, minPreStop: 6 }) },
+          { name: "Không thiếu pod trong lúc thay", why: "Với 4 pod, mặc định 25% cho phép thiếu một pod.", test: rollout(4) },
+          {
+            name: "Có mức RAM yêu cầu và giới hạn hợp lý", why: "Không có requests thì scheduler dồn pod vào node đã đầy. Limit thấp hơn mức dùng cao nhất là pod bị OOMKilled giờ cao điểm.",
+            test: k8s(({ c }) => {
+              const mb = (v) => { const m = String(v ?? "").match(/^(\d+(?:\.\d+)?)(Ki|Mi|Gi|K|M|G)?$/i); return m ? m[1] * ({ ki: 1 / 1024, k: 1 / 1000, mi: 1, m: 1, gi: 1024, g: 1000 }[(m[2] ?? "").toLowerCase()] ?? 1 / 1048576) : NaN; };
+              const req = mb(c.resources?.requests?.memory), lim = mb(c.resources?.limits?.memory);
+              if (!(req > 0)) return "Thiếu resources.requests.memory.";
+              if (!(lim > 0)) return "Thiếu resources.limits.memory.";
+              if (req < 200) return `requests ${c.resources.requests.memory} thấp hơn mức dùng bình thường 200 MB.`;
+              return lim > 350 ? true : `limits ${c.resources.limits.memory} không đủ cho lúc cao nhất 350 MB.`;
+            }),
+          },
+          {
+            name: "Job chạy migration đúng một lần", why: "Job cần restartPolicy là Never hoặc OnFailure, dùng image migrate, và không được nằm trong initContainers của Deployment.",
+            test: k8s(({ kind, pod }) => {
+              const job = kind("Job")[0], j = job?.spec?.template?.spec;
+              if ((pod.initContainers ?? []).some((x) => /migrate/.test(x.image ?? ""))) return "Migration đang nằm trong initContainers, nên chạy lại cho từng pod.";
+              if (!j) return "Chưa có Job.";
+              if (!/booking-migrate:1\.4\.0$/.test(j.containers?.[0]?.image ?? "")) return "Job phải dùng image registry.local/booking-migrate:1.4.0.";
+              if (!["Never", "OnFailure"].includes(j.restartPolicy)) return "Job cần restartPolicy: Never hoặc OnFailure.";
+              return Number(job.spec.parallelism ?? 1) === 1 ? true : "Job đang chạy nhiều pod song song.";
+            }),
+          },
+          {
+            name: "Mật khẩu lấy từ Secret, mỗi bên một tài khoản", why: "App không cần quyền đổi schema. Chuỗi kết nối viết thẳng vào manifest là nằm luôn trong git.",
+            test: k8s(({ c, kind }) => {
+              const from = (x, name) => (x?.env ?? []).find((e) => e.name === name)?.valueFrom?.secretKeyRef;
+              const a = from(c, "ConnectionStrings__Default"), m = from(kind("Job")[0]?.spec?.template?.spec?.containers?.[0], "MIGRATION_CONNECTION");
+              if (a?.name !== "booking-db" || a?.key !== "connection") return "App phải lấy ConnectionStrings__Default từ secretKeyRef booking-db, khóa connection.";
+              return m?.name === "booking-db-migrate" && m?.key === "connection" ? true : "Job phải lấy MIGRATION_CONNECTION từ secretKeyRef booking-db-migrate, khóa connection.";
+            }),
+          },
+        ],
+        solution: `apiVersion: batch/v1
+kind: Job
+metadata:
+  name: booking-migrate-1-4-0      # tên theo phiên bản: mỗi bản phát hành một Job
+spec:
+  backoffLimit: 1
+  ttlSecondsAfterFinished: 86400
+  template:
+    spec:
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+      containers:
+        - name: migrate
+          image: registry.local/booking-migrate:1.4.0
+          env:
+            - name: MIGRATION_CONNECTION
+              valueFrom:
+                secretKeyRef: { name: booking-db-migrate, key: connection }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: booking
+spec:
+  replicas: 4
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: { maxUnavailable: 0, maxSurge: 1 }
+  selector:
+    matchLabels: { app: booking }
+  template:
+    metadata:
+      labels: { app: booking }
+    spec:
+      terminationGracePeriodSeconds: 40      # 10 preStop + 20 tắt + 10 dư
+      securityContext:
+        runAsNonRoot: true
+      containers:
+        - name: booking
+          image: registry.local/booking:1.4.0
+          ports:
+            - { name: http, containerPort: 8080 }
+          env:
+            - name: ConnectionStrings__Default
+              valueFrom:
+                secretKeyRef: { name: booking-db, key: connection }
+          readinessProbe:
+            httpGet: { path: /health/ready, port: http }
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: { path: /health/live, port: http }
+            periodSeconds: 10
+          lifecycle:
+            preStop:
+              sleep: { seconds: 10 }
+          securityContext:
+            allowPrivilegeEscalation: false
+          resources:
+            requests: { cpu: 250m, memory: 256Mi }
+            limits: { memory: 512Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: booking
+spec:
+  selector: { app: booking }
+  ports:
+    - port: 80
+      targetPort: http
+`,
+        hints: ["Viết khung ba tài liệu ngăn bằng `---` trước, rồi đi theo từng dòng của đề. Phần tắt êm: 6 giây gỡ pod, 20 giây tắt, cộng thêm phần dư."],
+        debrief: "`kubectl apply` cả file một lúc thì Job và Deployment chạy song song. Pipeline phải tách: apply Job, `kubectl wait --for=condition=complete`, rồi mới apply Deployment. Lời giải không đặt giới hạn CPU: giới hạn CPU làm app .NET bị hãm lúc khởi động và lúc GC, còn `requests` đã đủ để chia phần. Đây là lựa chọn có người đồng ý có người không, hãy theo quy định của cluster bạn dùng.",
+      },
+      {
+        type: "steps",
+        title: "Kế hoạch phát hành",
+        minutes: 40,
+        brief: [
+          "Bản 1.4.0 đổi cột `Tables.Seat` thành `Capacity`. Bảng `Bookings` có 45 triệu dòng và cần thêm index. Đồng nghiệp nhờ AI viết migration dưới đây.",
+          "Review migration, xếp thứ tự phát hành, rồi quyết định khi có sự cố.",
+        ],
+        code: {
+          lang: "csharp",
+          text: cs`protected override void Up(MigrationBuilder mb)
+{
+    mb.RenameColumn(name: "Seat", table: "Tables", newName: "Capacity");
+
+    mb.AddColumn<string>(name: "Channel", table: "Bookings", type: "nvarchar(20)", nullable: false);
+    mb.AddColumn<string>(name: "Note", table: "Bookings", type: "nvarchar(200)", nullable: true);
+
+    mb.Sql("UPDATE Bookings SET Channel = 'web'");
+
+    mb.CreateIndex(name: "IX_Bookings_ArriveAt", table: "Bookings", column: "ArriveAt");
+
+    mb.CreateTable(name: "BookingAudit", columns: t => new
+    {
+        Id = t.Column<long>(nullable: false).Annotation("SqlServer:Identity", "1, 1"),
+        BookingId = t.Column<int>(nullable: false),
+        At = t.Column<DateTime>(nullable: false)
+    });
+}`,
+        },
+        steps: [
+          {
+            kind: "lines",
+            q: "Đánh dấu các dòng gây lỗi hoặc gây nghẽn khi chạy lúc 4 pod bản cũ đang phục vụ. Có bốn dòng.",
+            lines: [
+              { at: "mb.RenameColumn", label: "Đổi tên cột trong một bước", why: "Pod cũ vẫn `SELECT Seat` nên lỗi ngay khi migration xong. Cần thêm cột mới, ghi đôi, chép dữ liệu, rồi mới xóa cột cũ ở bản sau." },
+              { at: "\"Channel\"", label: "Cột NOT NULL không có default", why: "Bảng có sẵn dữ liệu nên lệnh này lỗi. Và kể cả khi qua được, INSERT của bản cũ không có `Channel` cũng sẽ lỗi. Thêm `defaultValue: \"web\"` là đủ, và lệnh UPDATE phía dưới thành thừa." },
+              { at: "UPDATE Bookings", label: "Cập nhật 45 triệu dòng trong một lệnh", why: "Giữ khóa trên cả bảng nhiều phút, khách không đặt được bàn. Dùng default hằng số, hoặc chép theo lô ngoài migration." },
+              { at: "mb.CreateIndex", label: "Tạo index kiểu khóa ghi", why: "Mặc định chặn INSERT và UPDATE cho tới khi xong. Trên SQL Server thêm `.Annotation(\"SqlServer:Online\", true)` nếu edition hỗ trợ." },
+            ],
+            decoys: [
+              { at: "\"Note\"", why: "Cột cho phép NULL. Bản cũ không biết tới nó và vẫn chạy bình thường." },
+              { at: "mb.CreateTable", why: "Bảng mới chưa ai dùng, tạo tức thì và không ảnh hưởng bản cũ." },
+              { at: "BookingId = ", why: "Cột bắt buộc trong bảng **mới** thì không sao, vì chưa có dòng nào và chưa có code cũ nào ghi vào." },
+            ],
+            maxWrong: 0,
+          },
+          {
+            kind: "order",
+            q: "Migration đã được viết lại theo kiểu chỉ thêm. Sắp xếp các bước phát hành bản 1.4.0.",
+            items: [
+              { t: "CI build image app và image migrate từ cùng một commit", why: "Hai thứ phải cùng phiên bản, và phải có trước thì mới thử hay chạy được." },
+              { t: "Chạy migration và app trên staging với bản sao dữ liệu cỡ production, ghi lại thời gian", why: "Cần image từ CI, và phải biết migration mất bao lâu trước khi đụng tới production." },
+              { t: "Chạy Job migration trên production, chờ báo hoàn thành", why: "Code mới cần cột mới. Job hỏng thì dừng ở đây, bản cũ vẫn phục vụ." },
+              { t: "Thay một pod bằng bản mới, so tỷ lệ lỗi và độ trễ với bản cũ", why: "Schema đã sẵn sàng thì mới thay pod. Thử một pod trước để lỗi chỉ chạm một phần khách." },
+              { t: "Thay các pod còn lại", why: "Chỉ làm khi pod đầu tiên đã cho số liệu tốt." },
+              { t: "Bản phát hành sau, khi không còn pod nào đọc cột cũ: xóa `Seat`", why: "Bước này không quay lại được, nên nằm ở một lần phát hành riêng sau khi mọi thứ đã ổn định." },
+            ],
+            why: "Mỗi bước là một cửa kiểm tra, hỏng ở đâu thì dừng ở đó và bản cũ vẫn chạy.",
+          },
+          {
+            kind: "one",
+            q: "Sau khi thay pod đầu tiên: bản cũ 0,1% lỗi, bản mới 2,3% lỗi, độ trễ như nhau. Log bản mới có `SqlException: Invalid column name 'Capacity'` ở đúng một endpoint báo cáo. Bạn làm gì?",
+            options: [
+              { t: "Dừng rollout, đưa pod đó về bản cũ, rồi tìm nguyên nhân", ok: true, why: "Endpoint báo cáo dùng một kết nối hoặc view chưa có cột mới. Bản cũ vẫn chạy tốt với schema hiện tại, nên quay lại không tốn gì." },
+              { t: "Tiếp tục rollout, vì 2,3% vẫn dưới ngưỡng cảnh báo 5%", why: "Đây là lỗi chắc chắn xảy ra ở một chức năng, không phải nhiễu. Thay hết pod là toàn bộ báo cáo hỏng." },
+              { t: "Chạy `efbundle` lùi về migration trước rồi deploy lại bản cũ", why: "Lùi migration là xóa cột vừa thêm, mất dữ liệu bản mới đã ghi, trong khi bản cũ không hề cần việc đó." },
+              { t: "Thêm cột `Capacity` bằng tay vào database báo cáo cho nhanh", why: "Có thể đúng nguyên nhân, nhưng sửa tay trên production khi khách đang lỗi là chồng thêm rủi ro. Quay lại trước đã." },
+            ],
+          },
+          {
+            kind: "number",
+            q: "Mỗi pod mới cần 25 giây để Ready. Mỗi pod cũ cần 30 giây để tắt hẳn. `maxSurge: 1`, `maxUnavailable: 0`, 4 pod. Kubernetes bắt đầu tạo pod mới kế tiếp ngay khi pod mới trước đó Ready và pod cũ tương ứng bắt đầu tắt. Từ lúc bắt đầu tới khi pod mới thứ tư Ready mất bao lâu?",
+            unit: "giây",
+            answer: 100,
+            tolerance: 0,
+            why: "Bốn pod mới lên lần lượt, mỗi pod 25 giây: 4 × 25 = 100 giây. Pod cũ tắt song song nên không kéo dài khoảng này, chỉ làm lúc kết thúc hẳn muộn thêm 30 giây.",
+            traps: [
+              { value: 220, why: "Bạn cộng cả thời gian tắt của từng pod cũ. Theo đề, pod mới kế tiếp không phải chờ pod cũ tắt xong." },
+              { value: 25, why: "Đó là khi cả bốn pod lên cùng lúc. `maxSurge: 1` chỉ cho dư một pod mỗi lượt." },
+              { value: 130, why: "Đó là lúc pod cũ cuối cùng tắt hẳn. Đề hỏi lúc pod mới thứ tư Ready." },
+            ],
+          },
+        ],
+        debrief: "Trong 100 giây đó và cả sau đó, hai bản code dùng chung một schema. Mọi luật của expand/contract sinh ra từ một sự thật này. Khi review một migration, hãy tự hỏi: code đang chạy ngay lúc này có sống được với nó không?",
+      },
+    ],
+  },
+};
